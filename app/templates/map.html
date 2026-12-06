@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}European Map Visualization{% endblock %}
+{% block heading %}European Map Visualization{% endblock %}
+{% block sub %}Explore site-to-site traffic across the European research network.{% endblock %}
+{% block footnote %}Illustrative data · UTC · Evidence only; no automated network recommendations or changes{% endblock %}
+
+{% block content %}
+<form class="filters f4m" method="get">
+  <label class="field"><span>Date range</span>
+    <select name="date"><option>18 Jun 2025</option></select></label>
+  <label class="field"><span>Experiment</span>
+    <select name="experiment" onchange="this.form.submit()">
+      <option value="">All experiments</option>
+      {% for e in experiments %}<option value="{{ e }}" {{ 'selected' if e == sel_exp }}>{{ e }}</option>{% endfor %}
+    </select></label>
+  <label class="field"><span>Metric</span>
+    <select name="metric"><option>Transferred volume</option></select></label>
+  <div class="pill big" id="pill"></div>
+</form>
+
+<section class="layout-map">
+  <div class="card">
+    <h2>European research network</h2>
+    <p class="muted small">Geographic site positions · Capacity indicators shown only when data is available</p>
+    <svg id="map" viewBox="0 0 520 480" role="img" aria-label="Schematic map of research network sites and routes"></svg>
+    <div class="map-legend">
+      <span><i class="dot"></i>Network site</span>
+      <span><i class="ln" style="height:1.5px"></i>&lt; 0.25 PB</span>
+      <span><i class="ln" style="height:3px"></i>0.25–1 PB</span>
+      <span><i class="ln" style="height:6px"></i>&gt; 1 PB</span>
+      <span class="blue">Blue = selected route</span>
+      <small class="muted">Line width = transferred volume · 18 Jun 2025 · Schematic routes, not physical links</small>
+    </div>
+  </div>
+
+  <div class="side-col">
+    <div class="card">
+      <h2>Network overview</h2>
+      <dl class="rows">
+        <div><dt>Active sites</dt><dd id="o-sites"></dd></div>
+        <div><dt>Traffic routes</dt><dd id="o-routes"></dd></div>
+        <div><dt>Total traffic</dt><dd id="o-total"></dd></div>
+      </dl>
+    </div>
+    <div class="card">
+      <h2>Selected route</h2>
+      <div class="route-name" id="s-name"></div>
+      <dl class="kv one">
+        <div><dt>Experiment / SciTag</dt><dd id="s-exp"></dd></div>
+        <div><dt>Source</dt><dd id="s-src"></dd></div>
+        <div><dt>Destination</dt><dd id="s-dst"></dd></div>
+        <div><dt>Activity</dt><dd id="s-act"></dd></div>
+      </dl>
+    </div>
+    <div class="card">
+      <h3>Selected route traffic · 18 Jun</h3>
+      <div class="big" id="s-vol"></div>
+      <p class="muted small" id="s-flows"></p>
+      <p class="small" id="s-thr"></p>
+      <div class="rule"><span class="muted small">Link capacity</span><span class="muted small">Not available</span></div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const P = (lon, lat) => [(lon + 25) * 9, (72 - lat) * 13];   // simple projection
+const LAND = [  // rough schematic outlines, [lon, lat]. Swap for real GeoJSON later.
+  [[-9,37],[-9,43],[-2,43.5],[-1.3,46],[-4.5,48.4],[-1.5,49.7],[1.5,50.8],[4,51.8],[5,53.3],[8.5,53.8],[8.2,55.5],[10.5,57.5],[10.5,55],[12,54.2],[16,54.3],[19,54.4],[21,55],[21,57],[24,57.2],[23.5,59.3],[28,59.5],[32,60],[32,45],[29,45],[28.5,43.5],[26,41.5],[24,40],[23.5,38],[22,36.7],[21,38.5],[19.5,41],[18.5,42.3],[16,43.5],[13.7,45.6],[12.4,44.9],[13.5,43.7],[14.5,42],[16.2,41.9],[18.5,40.2],[17,39.2],[16.5,38],[15.8,38.2],[15.6,40],[14,40.8],[12,41.8],[10.5,43],[9.5,44.2],[7.6,43.8],[6,43.1],[3.2,43.2],[3.2,42],[0.8,41],[-0.3,39.5],[-0.8,37.7],[-2,36.7],[-5.3,36],[-6.3,36.8]],
+  [[5.5,58.8],[5,61],[8,63.5],[13,66],[16,68.5],[20,69.8],[26,71],[30,70],[30,64],[29,61],[26,60],[22,60.2],[19,60],[18.5,59],[16.5,57],[14.5,56],[12.5,56.2],[11,58.5],[8,58]],
+  [[-5.5,50],[1.5,51],[1.7,52.8],[0,53.5],[-1.5,55.5],[-2,57.5],[-3.5,58.6],[-5.5,58.5],[-6,56.5],[-5,55],[-3.2,54.8],[-4.7,53.3],[-4.3,51.7]],
+  [[-10,51.7],[-6.2,52],[-6,54.2],[-8,55.2],[-10,54]],
+  [[-24,64],[-22,66.4],[-16,66.5],[-13.5,65],[-18,63.4],[-22.5,63.6]]
+];
+const el = (name, attrs, parent) => {
+  const n = document.createElementNS(NS, name);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  parent.appendChild(n); return n;
+};
+const width = v => v > 1 ? 6 : v >= 0.25 ? 3.2 : 1.3;
+let DATA, selected;
+
+function draw() {
+  const svg = $("map"); svg.innerHTML = "";
+  LAND.forEach(poly => el("polygon", { points: poly.map(p => P(...p).join(",")).join(" "),
+    fill: "#E9EDF3", stroke: "#DDE3EC", "stroke-width": 1 }, svg));
+  [...DATA.routes].sort((a, b) => (a.id === selected) - (b.id === selected)).forEach(r => {
+    const [x1, y1] = P(DATA.sites[r.src].lon, DATA.sites[r.src].lat);
+    const [x2, y2] = P(DATA.sites[r.dst].lon, DATA.sites[r.dst].lat);
+    const on = r.id === selected;
+    el("line", { x1, y1, x2, y2, stroke: on ? "#2F6FBE" : "#8FB0D3", "stroke-width": width(r.volume),
+      "stroke-linecap": "round", opacity: on ? 1 : 0.85 }, svg);
+    const hit = el("line", { x1, y1, x2, y2, stroke: "transparent", "stroke-width": 14, style: "cursor:pointer" }, svg);
+    hit.addEventListener("click", () => { selected = r.id; draw(); panel(); });
+  });
+  Object.entries(DATA.sites).forEach(([name, s]) => {
+    const [x, y] = P(s.lon, s.lat);
+    el("circle", { cx: x, cy: y, r: name === "CERN" ? 5.5 : 4.5, fill: "#fff", stroke: "#2F6FBE", "stroke-width": 2 }, svg);
+    const t = el("text", { x: x + s.label[0], y: y + s.label[1], "text-anchor": s.label[2], class: "site" }, svg);
+    t.textContent = name;
+  });
+}
+
+function panel() {
+  const nSites = Object.keys(DATA.sites).length;
+  $("pill").textContent = `${nSites} sites / ${DATA.routes.length} illustrative routes`;
+  $("o-sites").textContent = nSites;
+  $("o-routes").textContent = DATA.routes.length;
+  $("o-total").textContent = DATA.total.toFixed(2) + " PB";
+  const r = DATA.routes.find(x => x.id === selected);
+  const set = (id, v) => $(id).textContent = v;
+  if (!r) { ["s-name","s-exp","s-src","s-dst","s-act","s-vol","s-flows","s-thr"].forEach(i => set(i, "–")); return; }
+  set("s-name", r.name); set("s-exp", `${r.experiment} · ${r.tag}`);
+  set("s-src", r.src_full); set("s-dst", r.dst_full); set("s-act", r.activity);
+  set("s-vol", r.volume.toFixed(2) + " PB"); set("s-flows", `Transferred volume · ${r.flows} M flows`);
+  set("s-thr", `Average throughput: ${r.gbps} Gbps`);
+}
+
+fetch("{{ url_for('api.map_routes') }}" + location.search).then(r => r.json()).then(d => {
+  DATA = d; selected = d.routes.length ? d.routes[0].id : null; draw(); panel();
+});
+</script>
+{% endblock %}

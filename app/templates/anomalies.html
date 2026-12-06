@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Anomaly Detection{% endblock %}
+{% block heading %}Anomaly Detection{% endblock %}
+{% block sub %}Review deviations from normal scientific traffic patterns.{% endblock %}
+
+{% block content %}
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head">
+      <div><h2>Detected traffic events</h2><p class="muted">18 Jun 2025 · {{ events|length }} events detected</p></div>
+      <span class="pill">Threshold: ±25%</span>
+    </div>
+    <table class="tbl clickable" id="events">
+      <thead><tr><th>Time UTC</th><th>Experiment</th><th>Route</th><th class="r">Deviation</th></tr></thead>
+      <tbody>
+      {% for e in events %}
+        <tr data-id="{{ e.id }}" tabindex="0" class="{{ 'sel' if loop.first }}">
+          <td>{{ e.time }}</td><td>{{ e.exp }}</td><td>{{ e.route }}</td><td class="r dev">{{ e.dev_txt }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted small pad">Selected: <span id="sel-id"></span></p>
+  </div>
+
+  <div class="card">
+    <h2>Observed traffic vs. baseline</h2>
+    <p class="muted" id="ch-sub"></p>
+    <div id="an-chart" class="chart" data-height="260"></div>
+    <div class="legend wide">
+      <span><i style="background:#2F6FBE"></i>Observed</span>
+      <span><i class="dash"></i>Historical baseline</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Historical events</h2><p class="muted">Recently reviewed anomalies</p>
+    <table class="tbl">
+      <thead><tr><th>Start (UTC)</th><th>Experiment</th><th>Deviation</th><th>Duration</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for h in history %}
+        <tr><td>{{ h.start }}</td><td>{{ h.exp }}</td><td>{{ h.dev_txt }}</td><td>{{ h.dur }}</td><td class="muted">{{ h.status }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Selected event details</h2><p class="muted" id="d-title"></p>
+    <div class="callout"><strong id="d-dev"></strong><span id="d-obs"></span></div>
+    <dl class="kv">
+      <div><dt>Experiment ID</dt><dd id="d-exp"></dd></div>
+      <div><dt>Activity</dt><dd id="d-act"></dd></div>
+      <div><dt>Source</dt><dd id="d-src"></dd></div>
+      <div><dt>Destination</dt><dd id="d-dst"></dd></div>
+      <div><dt>Start time</dt><dd id="d-start"></dd></div>
+      <div><dt>End time</dt><dd id="d-end"></dd></div>
+    </dl>
+    <p class="muted small">Baseline: median of matching intervals over the previous 7 days.</p>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const $ = id => document.getElementById(id);
+function load(id) {
+  fetch("{{ url_for('api.anomaly', event_id='X') }}".replace(/X$/, id)).then(r => r.json()).then(d => {
+    const c = d.chart;
+    $("sel-id").textContent = d.id; $("ch-sub").textContent = d.subtitle;
+    $("d-title").textContent = `${d.id} · ${d.kind}`;
+    $("d-dev").textContent = d.dev_txt; $("d-obs").textContent = d.observed_txt;
+    $("d-exp").textContent = d.experiment; $("d-act").textContent = d.activity;
+    $("d-src").textContent = d.source; $("d-dst").textContent = d.destination;
+    $("d-start").textContent = d.start; $("d-end").textContent = d.end;
+    lineChart($("an-chart"), {
+      labels: c.labels, ticks: c.ticks, yMax: c.yMax, yTicks: c.yTicks, marker: c.marker,
+      series: [{ values: c.baseline, color: "#8E9AB5", width: 1.5, dash: "4 4" },
+               { values: c.observed, color: "#2F6FBE", width: 2 }]
+    });
+  });
+}
+const select = tr => {
+  document.querySelectorAll("#events tbody tr").forEach(r => r.classList.toggle("sel", r === tr));
+  load(tr.dataset.id);
+};
+$("events").addEventListener("click", e => { const tr = e.target.closest("tr[data-id]"); if (tr) select(tr); });
+$("events").addEventListener("keydown", e => {
+  if (e.key === "Enter") { const tr = e.target.closest("tr[data-id]"); if (tr) select(tr); }
+});
+load(document.querySelector("#events tr.sel").dataset.id);
+</script>
+{% endblock %}

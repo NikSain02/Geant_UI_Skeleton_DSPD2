@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · GÉANT Network Traffic Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">GÉANT</div>
+      <div class="brand-sub">Network Traffic<br>Intelligence</div>
+    </div>
+    <div class="side-label">WORKSPACE</div>
+    <nav>
+      {% for endpoint, num, label in nav %}
+      <a href="{{ url_for(endpoint) }}" class="nav-item {{ 'active' if request.endpoint == endpoint }}">
+        <span class="num">{{ num }}</span>{{ label }}
+      </a>
+      {% endfor %}
+    </nav>
+    <div class="side-note">
+      <small>RESEARCH NETWORK</small>
+      <strong>Monitoring workspace</strong>
+      <span>Illustrative data only</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="page-head">
+      <div>
+        <h1>{% block heading %}{% endblock %}</h1>
+        <p>{% block sub %}{% endblock %}</p>
+      </div>
+      <span class="badge">ILLUSTRATIVE DATA</span>
+    </header>
+
+    {% block content %}{% endblock %}
+
+    <footer class="foot">
+      <span>{% block footnote %}Sample dataset · 18 June 2025 · All times UTC · Not for operational use{% endblock %}</span>
+      <span>GÉANT Network Traffic Intelligence</span>
+    </footer>
+  </main>
+</div>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

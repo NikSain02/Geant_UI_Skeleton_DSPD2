@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Traffic Dashboard{% endblock %}
+{% block heading %}Traffic Dashboard{% endblock %}
+{% block sub %}Monitor scientific traffic across the European research network.{% endblock %}
+
+{% block content %}
+<form class="filters f4" method="get">
+  <label class="field"><span>Date range</span>
+    <select name="date"><option>18 Jun 2025 · 00:00–23:59</option></select></label>
+  <label class="field"><span>Experiment</span>
+    <select name="experiment">
+      <option value="">All experiments</option>
+      {% for e in experiments %}<option value="{{ e }}" {{ 'selected' if e == sel_exp }}>{{ e }}</option>{% endfor %}
+    </select></label>
+  <label class="field"><span>Route</span>
+    <select name="route">
+      <option value="">All routes</option>
+      {% for r in routes %}<option value="{{ r }}" {{ 'selected' if r == sel_route }}>{{ r }}</option>{% endfor %}
+    </select></label>
+  <button class="btn" type="submit">Apply filters</button>
+</form>
+
+<section class="grid-3">
+  <div class="card stat"><div class="lbl">Total Traffic</div>
+    <div class="row"><strong>{{ summary.traffic }}</strong><small>{{ summary.traffic_delta }}</small></div></div>
+  <div class="card stat"><div class="lbl">Total Flows</div>
+    <div class="row"><strong>{{ summary.flows }}</strong><small>{{ summary.flows_delta }}</small></div></div>
+  <div class="card stat"><div class="lbl">Active SciTags</div>
+    <div class="row"><strong>{{ summary.scitags }}</strong><small>Across {{ summary.experiments }} experiments</small></div></div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div><h2>Traffic over time</h2><p class="muted">Sampled throughput · Gbps</p></div>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div id="traffic-chart" class="chart" data-height="250"></div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Traffic statistics by SciTag</h2>
+    <span class="muted">Showing {{ scitags|length }} of {{ summary.scitags }} SciTags</span></div>
+  <table class="tbl">
+    <thead><tr><th>SciTag</th><th>Experiment / activity</th><th>Route</th>
+      <th>Traffic</th><th>Flows</th><th>Avg. rate</th></tr></thead>
+    <tbody>
+    {% for t in scitags %}
+      <tr><td><strong>{{ t.tag }}</strong></td><td>{{ t.experiment }} · {{ t.activity }}</td><td>{{ t.route }}</td>
+        <td>{{ '%.2f'|format(t.traffic_pb) }} PB</td><td>{{ t.flows_m }} M</td><td>{{ t.avg_gbps }} Gbps</td></tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">No SciTags match these filters. Clear a filter and apply again.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+fetch("{{ url_for('api.traffic') }}" + location.search)
+  .then(r => r.json()).then(d => {
+    lineChart(document.getElementById("traffic-chart"), {
+      labels: d.labels, ticks: d.ticks, yMax: d.yMax, yTicks: d.yTicks,
+      series: d.series.map(s => ({ values: s.values, color: s.color, width: 2 }))
+    });
+    document.getElementById("legend").innerHTML = d.series.map(s =>
+      `<span><i style="background:${s.color}"></i>${s.name}</span>`).join("");
+  });
+</script>
+{% endblock %}

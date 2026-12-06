@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Traffic Forecasting{% endblock %}
+{% block heading %}Traffic Forecasting{% endblock %}
+{% block sub %}Explore expected traffic volumes and prediction uncertainty.{% endblock %}
+
+{% block content %}
+<section class="layout-fc">
+  <div class="card">
+    <h2>Select SciTag</h2>
+    <p class="muted">Experiment and activity</p>
+    <input id="search" class="search" type="search" placeholder="Search SciTags…" aria-label="Search SciTags">
+    <ul class="taglist" id="taglist">
+      {% for t in scitags %}
+      <li><button type="button" class="tag {{ 'active' if loop.first }}" data-tag="{{ t.tag }}">
+        <b>{{ t.tag }}</b><span>{{ t.experiment }}<small>{{ t.activity }}</small></span></button></li>
+      {% endfor %}
+    </ul>
+    <p class="muted small">{{ scitags|length }} of 24 SciTags shown</p>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div><h2>Historical traffic &amp; forecast</h2><p class="muted" id="fc-sub"></p></div>
+      <span class="muted small" id="fc-gen"></span>
+    </div>
+    <div id="fc-chart" class="chart" data-height="330"></div>
+    <div class="legend wide">
+      <span><i style="background:#14284B"></i>Historical</span>
+      <span><i style="background:#2F6FBE"></i>Forecast</span>
+      <span><i style="background:#BCD5EF"></i>80% interval</span>
+      <span><i style="background:#E3ECF7"></i>95% interval</span>
+    </div>
+  </div>
+</section>
+
+<section class="grid-3">
+  <div class="card stat"><div class="lbl">Selected SciTag</div><strong id="k-tag"></strong><small id="k-act"></small></div>
+  <div class="card stat"><div class="lbl">Forecast horizon</div><strong id="k-hor"></strong><small id="k-range"></small></div>
+  <div class="card stat"><div class="lbl">Mean forecast</div><strong id="k-mean"></strong><small>Mean of hourly predictions</small></div>
+  <div class="card stat"><div class="lbl">Source site</div><strong id="k-src"></strong><small id="k-srcloc"></small></div>
+  <div class="card stat"><div class="lbl">Destination site</div><strong id="k-dst"></strong><small id="k-dstloc"></small></div>
+  <div class="card stat"><div class="lbl">Forecasting model</div><strong id="k-model"></strong><small id="k-note"></small></div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const $ = id => document.getElementById(id);
+function load(tag) {
+  fetch("{{ url_for('api.forecast', tag=0) }}".replace(/0$/, tag)).then(r => r.json()).then(d => {
+    const t = d.tag;
+    $("fc-sub").textContent = `SciTag ${t.tag} · ${t.experiment} · Throughput (Gbps)`;
+    $("fc-gen").textContent = d.generated;
+    $("k-tag").textContent = `${t.tag} · ${t.experiment}`; $("k-act").textContent = t.activity;
+    $("k-hor").textContent = d.horizon; $("k-range").textContent = d.horizon_range;
+    $("k-mean").textContent = d.mean;
+    $("k-src").textContent = t.src; $("k-srcloc").textContent = t.src_loc;
+    $("k-dst").textContent = t.dst; $("k-dstloc").textContent = t.dst_loc;
+    $("k-model").textContent = d.model; $("k-note").textContent = d.model_note;
+    lineChart($("fc-chart"), {
+      labels: d.labels, ticks: d.ticks, yMax: d.yMax, yTicks: d.yTicks, shadeFrom: d.shadeFrom,
+      vline: { index: d.shadeFrom, text: "Forecast starts" },
+      bands: [{ hi: d.hi95, lo: d.lo95, color: "#E3ECF7" }, { hi: d.hi80, lo: d.lo80, color: "#BCD5EF" }],
+      series: [{ values: d.historical, color: "#14284B", width: 2 },
+               { values: d.forecast, color: "#2F6FBE", width: 2, dash: "5 4" }]
+    });
+  });
+}
+$("taglist").addEventListener("click", e => {
+  const b = e.target.closest(".tag"); if (!b) return;
+  document.querySelectorAll(".tag").forEach(x => x.classList.toggle("active", x === b));
+  load(b.dataset.tag);
+});
+$("search").addEventListener("input", e => {
+  const q = e.target.value.toLowerCase();
+  document.querySelectorAll("#taglist li").forEach(li => li.hidden = !li.textContent.toLowerCase().includes(q));
+});
+load(document.querySelector(".tag.active").dataset.tag);
+</script>
+{% endblock %}
